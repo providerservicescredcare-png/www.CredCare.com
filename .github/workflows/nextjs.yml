@@ -1,0 +1,322 @@
+/*
+SecureContracting - Single-file React component (Tailwind CSS required)
+
+How to use:
+1. Create a React app (Vite or CRA) and add Tailwind CSS.
+2. Drop this file as `App.jsx` and import into your main entry.
+3. Replace `COMPANY_NAME`, contact endpoint, analytics keys, and reCAPTCHA placeholder with your own values.
+4. IMPORTANT SECURITY NOTES (see bottom of this file):
+   - Serve the site over HTTPS (TLS).
+   - Apply server-side input validation and sanitization for all form endpoints.
+   - Use strong CSP, HSTS, and other security headers on the server.
+   - Store uploaded credential files securely (S3 or similar) and scan for viruses.
+
+This component is intentionally self-contained and focuses on secure UX patterns.
+*/
+
+import React, { useState } from 'react';
+
+const COMPANY_NAME = 'CredCare LLC';
+
+export default function App() {
+  const [form, setForm] = useState({ name: '', email: '', phone: '', message: '' });
+  const [file, setFile] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [status, setStatus] = useState(null);
+  const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
+  function validate() {
+    const errs = {};
+    if (!form.name.trim()) errs.name = 'Name is required';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) errs.email = 'Valid email is required';
+    if (!/^[0-9+()\-\s]{7,20}$/.test(form.phone)) errs.phone = 'Valid phone is required';
+    if (file && file.size > MAX_FILE_SIZE) errs.file = 'File must be 5 MB or smaller';
+    return errs;
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setStatus(null);
+    const errs = validate();
+    if (Object.keys(errs).length) {
+      setErrors(errs);
+      return;
+    }
+    setErrors({});
+
+    // Build form data to send to a secured server-side endpoint
+    const fd = new FormData();
+    fd.append('name', form.name.trim());
+    fd.append('email', form.email.trim());
+    fd.append('phone', form.phone.trim());
+    fd.append('message', form.message.trim());
+    if (file) fd.append('credential', file);
+
+    try {
+      setStatus('sending');
+      // Replace `/api/contact` with your secure server endpoint (HTTPS, authenticated as needed)
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+      });
+
+      if (!res.ok) throw new Error('Network response was not ok');
+      const json = await res.json();
+      setStatus('success');
+    } catch (err) {
+      console.error(err);
+      setStatus('error');
+    }
+  }
+
+  function handleFileChange(e) {
+    const f = e.target.files[0];
+    if (f && f.size > MAX_FILE_SIZE) {
+      setErrors(prev => ({ ...prev, file: 'File must be 5 MB or smaller' }));
+      setFile(null);
+      return;
+    }
+    // Basic client-side file type check (don't rely on this server-side!)
+    if (f && !['application/pdf', 'image/png', 'image/jpeg'].includes(f.type)) {
+      setErrors(prev => ({ ...prev, file: 'Only PDF, PNG or JPEG allowed' }));
+      setFile(null);
+      return;
+    }
+    setErrors(prev => ({ ...prev, file: null }));
+    setFile(f);
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900">
+      <header className="bg-white shadow">
+        <div className="max-w-6xl mx-auto px-6 py-6 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <img src="/logo.png" alt="CredCare LLC Logo" className="w-12 h-12 object-contain" />
+            <div>
+              <h1 className="text-xl font-semibold">{COMPANY_NAME}</h1>
+              <p className="text-sm text-gray-500">Contracting & Credentialing — USA</p>
+            </div>
+          </div>
+          <nav className="hidden md:flex gap-6 text-sm text-gray-600">
+            <a href="#services" className="hover:text-gray-900">Services</a>
+            <a href="#how-it-works" className="hover:text-gray-900">How it works</a>
+            <a href="#contact" className="hover:text-gray-900">Contact</a>
+          </nav>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-6 py-12">
+        <section className="grid md:grid-cols-2 gap-8 items-center">
+          <div>
+            <h2 className="text-3xl font-extrabold">Secure contracting & credentialing made easy</h2>
+            <p className="mt-4 text-gray-600">We assist healthcare providers with contracting, credentialing, and enrollment across selected commercial and government payers. Led by our CEO, Vijay Ravichandran, who has over 10 years of experience in this field.</p>
+
+            <ul className="mt-6 space-y-3">
+              <li className="flex items-start gap-3"><span className="font-semibold">•</span> Credential verification & filing</li>
+              <li className="flex items-start gap-3"><span className="font-semibold">•</span> Contract bidding and management</li>
+              <li className="flex items-start gap-3"><span className="font-semibold">•</span> Compliance & insurance tracking</li>
+            </ul>
+
+            <div className="mt-6 flex gap-3">
+              <a href="#contact" className="inline-block px-5 py-3 bg-blue-700 text-white rounded-lg">Get Started</a>
+              <a href="#services" className="inline-block px-5 py-3 border rounded-lg">Our Services</a>
+            </div>
+          </div>
+
+          <div className="bg-white p-6 rounded-xl shadow-sm">
+            <h3 className="text-lg font-semibold">Request a consultation</h3>
+            <form className="mt-4 space-y-4" onSubmit={handleSubmit} aria-label="Consultation form">
+              <div>
+                <label className="block text-sm font-medium">Full name</label>
+                <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="mt-1 w-full border px-3 py-2 rounded" />
+                {errors.name && <div className="text-xs text-red-600">{errors.name}</div>}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium">Email</label>
+                <input value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="mt-1 w-full border px-3 py-2 rounded" type="email" />
+                {errors.email && <div className="text-xs text-red-600">{errors.email}</div>}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium">Phone</label>
+                <input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="mt-1 w-full border px-3 py-2 rounded" />
+                {errors.phone && <div className="text-xs text-red-600">{errors.phone}</div>}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium">Attach credential (optional, PDF/JPEG/PNG, max 5 MB)</label>
+                <input onChange={handleFileChange} type="file" accept="application/pdf,image/png,image/jpeg" className="mt-1" />
+                {errors.file && <div className="text-xs text-red-600">{errors.file}</div>}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium">Message</label>
+                <textarea value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} rows={3} className="mt-1 w-full border px-3 py-2 rounded" />
+              </div>
+
+              {/* Add reCAPTCHA or hCaptcha here on production for spam protection */}
+
+              <div className="flex items-center gap-3">
+                <button type="submit" className="px-4 py-2 bg-blue-700 text-white rounded">Send</button>
+                {status === 'sending' && <div className="text-sm">Sending...</div>}
+                {status === 'success' && <div className="text-sm text-green-600">Sent — we'll reach out soon.</div>}
+                {status === 'error' && <div className="text-sm text-red-600">Error sending. Try again later.</div>}
+              </div>
+            </form>
+
+            <div className="mt-6 text-xs text-gray-500">We store and transmit your data securely. See our privacy policy for details.</div>
+          </div>
+        </section>
+
+        <section id="services" className="mt-12">
+          <h3 className="text-2xl font-bold">Our Services</h3>
+          <div className="mt-6 grid md:grid-cols-3 gap-6">
+            <div className="p-5 bg-white rounded-lg shadow-sm">
+              <h4 className="font-semibold">Contracting Management</h4>
+              <p className="mt-2 text-sm text-gray-600">Bid tracking, contract templates, and secure document signing integration.</p>
+            </div>
+            <div className="p-5 bg-white rounded-lg shadow-sm">
+              <h4 className="font-semibold">Credentialing</h4>
+              <p className="mt-2 text-sm text-gray-600">Verification, renewal reminders, license & insurance tracking.</p>
+            </div>
+            <div className="p-5 bg-white rounded-lg shadow-sm">
+              <h4 className="font-semibold">Compliance</h4>
+              <p className="mt-2 text-sm text-gray-600">Regulatory checks, background verification, and custom compliance workflows.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="mt-12">
+          <h3 className="text-2xl font-bold">How it works</h3>
+          <ol className="mt-6 space-y-4 list-decimal list-inside text-gray-700">
+            <li>Tell us about your project and upload credentials (optional).</li>
+            <li>We verify and prepare your credential packet.</li>
+            <li>We match you with contracting opportunities and manage the paperwork.</li>
+          </ol>
+        </section>
+
+        <section id="contact" className="mt-12">
+          <h3 className="text-2xl font-bold">Contact & Security</h3>
+          <p className="mt-3 text-gray-600">For security: we recommend using HTTPS for all endpoints, server-side validation, rate limiting, and storing credentials in an encrypted store with strict access controls.</p>
+
+          <div className="mt-6 grid md:grid-cols-2 gap-6">
+            <div className="p-6 bg-white rounded-lg shadow-sm">
+              <h4 className="font-semibold">Office</h4>
+              <p className="mt-2 text-sm text-gray-600">Based in the USA — available for nationwide contracts.</p>
+              <p className="mt-2 text-sm text-gray-600">Email: providerservices.credcare@gmail.com</p>
+            </div>
+            <div className="p-6 bg-white rounded-lg shadow-sm">
+              <h4 className="font-semibold">Privacy</h4>
+              <p className="mt-2 text-sm text-gray-600">We limit data collection to what is necessary. We never sell personal data. For full details, publish a privacy policy and a data retention policy on your site.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="bg-white border-t">
+        <div className="max-w-6xl mx-auto px-6 py-6 flex items-center justify-between text-sm text-gray-600">
+          <div>© {new Date().getFullYear()} {COMPANY_NAME}. All rights reserved.</div>
+          <div className="flex gap-4">
+            <a href="#privacy" className="hover:underline">Privacy</a>
+            <a href="#terms" className="hover:underline">Terms</a>
+          </div>
+        </div>
+      </footer>
+
+      {/*
+        -- SECURITY CHECKLIST (Server-side / Deployment) --
+        1) Serve via HTTPS with HSTS header.
+        2) Set a strict Content-Security-Policy that only allows your domain and required CDNs.
+        3) Use secure cookies (HttpOnly, Secure, SameSite=Strict) for any session/auth tokens.
+        4) Rate-limit endpoints and require strong authentication for admin actions.
+        5) Validate and sanitize all file uploads on the server; scan for malware.
+        6) Store files in an encrypted object store (S3 with SSE), use pre-signed URLs for access.
+        7) Monitor logs and set up alerting for suspicious behavior.
+        8) Publish a privacy policy and data retention policy; comply with US state regulations as needed.
+      */}
+    </div>
+  );
+}
+ow_dispatch:
+
+# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
+# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # Build job
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Detect package manager
+        id: detect-package-manager
+        run: |
+          if [ -f "${{ github.workspace }}/yarn.lock" ]; then
+            echo "manager=yarn" >> $GITHUB_OUTPUT
+            echo "command=install" >> $GITHUB_OUTPUT
+            echo "runner=yarn" >> $GITHUB_OUTPUT
+            exit 0
+          elif [ -f "${{ github.workspace }}/package.json" ]; then
+            echo "manager=npm" >> $GITHUB_OUTPUT
+            echo "command=ci" >> $GITHUB_OUTPUT
+            echo "runner=npx --no-install" >> $GITHUB_OUTPUT
+            exit 0
+          else
+            echo "Unable to determine package manager"
+            exit 1
+          fi
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: ${{ steps.detect-package-manager.outputs.manager }}
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          # Automatically inject basePath in your Next.js configuration file and disable
+          # server side image optimization (https://nextjs.org/docs/api-reference/next/image#unoptimized).
+          #
+          # You may remove this line if you want to manage the configuration yourself.
+          static_site_generator: next
+      - name: Restore cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .next/cache
+          # Generate a new cache whenever packages or source files change.
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('**/package-lock.json', '**/yarn.lock') }}-${{ hashFiles('**.[jt]s', '**.[jt]sx') }}
+          # If source files changed but packages didn't, rebuild from a prior cache.
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('**/package-lock.json', '**/yarn.lock') }}-
+      - name: Install dependencies
+        run: ${{ steps.detect-package-manager.outputs.manager }} ${{ steps.detect-package-manager.outputs.command }}
+      - name: Build with Next.js
+        run: ${{ steps.detect-package-manager.outputs.runner }} next build
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./out
+
+  # Deployment job
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
